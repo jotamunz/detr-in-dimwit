@@ -267,10 +267,9 @@ enum FloorplanCorpus(val name: String, val repoId: String, val storedSide: Int, 
     */
   case Furnished extends FloorplanCorpus("synthetic-floorplans-furnished", "benikm91/synthetic-floorplans-with-furnitures-for-transcription", 256, 127, 207)
 
-  /** Plans of the same generator as [[Plain]] under seeds of their own, which no model is trained on:
-    * the plans a language model is aligned on.
+  /** Plans of the same generator as [[Furnished]] under seeds of their own, used for embedding extraction
     */
-  case PlainLLava extends FloorplanCorpus("synthetic-floorplans-llava", "jotamunz/synthetic-floorplans", 512, 73, 101)
+  case FurnishedLLava extends FloorplanCorpus("synthetic-floorplans-furnished-llava", "jotamunz/synthetic-floorplans-furnished", 256, 128, 202)
 
 object FloorplanCorpus:
 

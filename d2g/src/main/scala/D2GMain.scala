@@ -47,7 +47,6 @@ def d2gTest(corpus: String, size: String): Unit = scoreTranscriber(setup(corpus,
 def d2gPlot(corpus: String, size: String): Unit = plotTranscriber(setup(corpus, size))
 
 @main
-def d2gEmbeddings(corpus: String, embeddingCorpus: String, size: String): Unit =
-  embeddingsTranscriber(setup(corpus, size), FloorplanCorpus.named(embeddingCorpus), size)
+def d2gEmbeddings(corpus: String, embeddingCorpus: String, size: String): Unit = embeddingsTranscriber(setup(corpus, size), FloorplanCorpus.named(embeddingCorpus), size)
 
 private def setup(corpus: String, size: String): D2GSetup = D2GSetup(FloorplanCorpus.named(corpus), D2SModelConfiguration.named(size))
