@@ -11,6 +11,7 @@ import dimwit.*
 import dimwit.jax.Jax
 import me.shadaj.scalapy.py
 import me.shadaj.scalapy.py.SeqConverters
+import syntheticFloorplansDataset.FloorplanCorpus
 import syntheticFloorplansDataset.FloorplanGraph
 import syntheticFloorplansDataset.SyntheticFloorplans
 
@@ -23,7 +24,7 @@ import scala.language.implicitConversions
   * encoders patch embeddings, the predicted records, and the prediction embedding each of their nodes
   * and relationships was written from. A part already written is passed over.
   */
-def embeddingsTranscriber(setup: D2GSetup, size: String): Unit =
+def embeddingsTranscriber(setup: D2GSetup, embeddingCorpus: FloorplanCorpus, size: String): Unit =
   dimwit.initialize()
 
   val checkpoints = TensorTreeCheckpointer.latestIn(setup.checkpointRoot).getOrElse(sys.error(s"no training run in ${setup.checkpointRoot}"))
@@ -32,7 +33,7 @@ def embeddingsTranscriber(setup: D2GSetup, size: String): Unit =
   val transcriber = Transcriber(Axis[Node] -> setup.nodeSlots, Axis[Edge] -> setup.edgeSlots)
   // Embeddings are saved to the parent of the checkpoint at `embeddings-d2g-<corpus>-<size>-<run>-<step>/<part>`.
   val directory = Path.of(Runs.checkpointDir).toAbsolutePath.getParent
-    .resolve(s"embeddings-d2g-${SyntheticFloorplans.name}-$size-${Path.of(checkpoints.rootPath).getFileName}-${checkpoints.iterations.last}")
+    .resolve(s"embeddings-d2g-${embeddingCorpus.name}-$size-${Path.of(checkpoints.rootPath).getFileName}-${checkpoints.iterations.last}")
   println(s"writing to $directory")
 
   def numpy[T <: Tuple: Labels, V](tensor: Tensor[T, V]) = TensorTree[Tensor[T, V]].toNumpyTree(tensor)
@@ -48,7 +49,7 @@ def embeddingsTranscriber(setup: D2GSetup, size: String): Unit =
   )
 
   Seq(Split.Validation, Split.Test, Split.Train).foreach: split =>
-    val plans = open(setup, split)
+    val plans = SyntheticFloorplans.open(Axis[Width], Axis[Height], Axis[Channel], Axis[Node], Axis[Edge])(embeddingCorpus, split, setup.canvas)
     plans.parts.indices.filterNot(part => Files.isDirectory(directory.resolve(plans.parts(part)._1))).foreach: part =>
       val (name, planCount) = plans.parts(part)
       require(planCount % EmbeddedTogether == 0, s"$name holds $planCount plans, which do not cut into batches of $EmbeddedTogether")
@@ -59,7 +60,7 @@ def embeddingsTranscriber(setup: D2GSetup, size: String): Unit =
         val (nodeCounts, relationshipCounts) = (records.map(_.nodes.size), records.map(_.edges.size))
         val (nodePredictions, relationshipPredictions) = (transcribed.nodePredictions.asFloat(VType[Float16]), transcribed.relationshipPredictions.asFloat(VType[Float16]))
         Embedded(
-          records.zip(batchSeeds).map((record, seed) => s"""{"seed": $seed, ${record.recordFields}}"""),
+          records.zip(batchSeeds).map((record, seed) => s"""{"seed": $seed, ${record.recordFields(embeddingCorpus)}}"""),
           transcribed.patches.asFloat(VType[Float16]),
           concatenate(nodeCounts.zipWithIndex.map((count, plan) => nodePredictions.slice(Axis[Drawing].at(plan)).slice(Axis[Node].at(0 until count))), Axis[Node]),
           nodeCounts,
