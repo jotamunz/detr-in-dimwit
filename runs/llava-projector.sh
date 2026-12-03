@@ -10,7 +10,7 @@
 #SBATCH --output=/cluster/home/%u/.logs/slurm/%j/%x_%j.out
 #SBATCH --error=/cluster/home/%u/.logs/slurm/%j/%x_%j.err
 #
-# Trains the LLaVA node projector for two epochs on the embeddings of the frozen d2g model.
+# Trains the LLaVA patch projector for two epochs on the embeddings of the frozen d2g model.
 # Arguments after the script go on to train_projector.py:
 #
 #   sbatch runs/llava-projector.sh
@@ -27,7 +27,7 @@ export UV_CACHE_DIR=/raid/persistent_scratch/$USER/uv-cache
 cd LLaVA
 uv sync
 uv run train_projector.py \
-  --embeddings ../results/runs/floorplans-d2g-walls-first-by-kind-frozen-seed0-200k/embeddings-d2g-synthetic-floorplans-s-deep-20261031_112046-200000 \
-  --layer-type nodes \
+  --embeddings ../results/runs/furnished-d2g-walls-first-by-kind-frozen-seed0-200k/embeddings/llava-furnished \
+  --layer-type patches \
   --epochs 2 \
   "$@"

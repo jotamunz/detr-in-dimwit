@@ -25,7 +25,7 @@ from dataset import PlanConversations
 from model import LLaVA
 
 DATASETS_CAPTIONING = {
-    "patches": "jotamunz/synthetic-floorplans-captioning",
+    "patches": "jotamunz/synthetic-floorplans-furnished-captioning",
     "nodes": "jotamunz/synthetic-floorplans-node-captioning",
     "relationships": "jotamunz/synthetic-floorplans-relationship-captioning",
 }
