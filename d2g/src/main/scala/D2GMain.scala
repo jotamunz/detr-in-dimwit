@@ -7,6 +7,9 @@ import d2s.floorplan.NodeOrder
 import dataset.DrawingDataset.Split
 import syntheticFloorplansDataset.FloorplanCorpus
 
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
 /** Entry points for the D2G experiments on a corpus of synthetic floor plans (see
   * [[FloorplanCorpus]]), at a model configuration (e.g., `s`):
   * `sbt "d2g/runMain d2gTrain synthetic-floorplans s free free 0"`. See [[D2SModelConfiguration]] for
@@ -47,6 +50,8 @@ def d2gTest(corpus: String, size: String): Unit = scoreTranscriber(setup(corpus,
 def d2gPlot(corpus: String, size: String): Unit = plotTranscriber(setup(corpus, size))
 
 @main
-def d2gEmbeddings(corpus: String, embeddingCorpus: String, size: String): Unit = embeddingsTranscriber(setup(corpus, size), FloorplanCorpus.named(embeddingCorpus), size)
+def d2gEmbeddings(corpus: String, embeddingCorpus: String, size: String, name: String*): Unit =
+  val named = name.headOption.getOrElse(LocalDateTime.now.format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")))
+  embeddingsTranscriber(setup(corpus, size), FloorplanCorpus.named(embeddingCorpus), size, named)
 
 private def setup(corpus: String, size: String): D2GSetup = D2GSetup(FloorplanCorpus.named(corpus), D2SModelConfiguration.named(size))

@@ -3,12 +3,14 @@ it hands over and how to save it; the rest is the same.
 
 A run is logged to Weights & Biases, with its settings, the training loss of every update and the
 validation loss every so often, beside the loss of a blind model shown elements of the wrong plans. It is
-kept beside the encoder run whose embeddings it reads, at
-``<encoder run>/llava/<language model>/<run name>``, with a folder for what it trains named
-``<layer_type>-<dataset>``.
+kept beside the encoder run whose embeddings it reads, in ``<encoder run>/embeddings/<embeddings>``, at
+``<encoder run>/llava/<run family>/<layer>/<run name>``, where ``<layer>`` is what it trains: ``patches``,
+``nodes``, ``relationships`` or ``lora``. The folder holds the checkpoints of every validated update, the
+``wandb`` logs, and ``metadata.json``, the run's settings and the dataset it was trained on.
 """
 
 import argparse
+import json
 import math
 from datetime import datetime
 from pathlib import Path
@@ -25,6 +27,7 @@ def arguments(description):
     """The settings every stage takes, to which a stage adds its own."""
     parser = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--embeddings", type=Path, required=True, help="the folder containing the pregenerated embeddings")
+    parser.add_argument("--run-family", help="the runs this one is grouped with, by default the language model's name")
     parser.add_argument("--run-name", default=datetime.now().strftime("%Y%m%d_%H%M%S"), help="a unique name for the run")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--batch-size", type=int, default=256, help="plans per update")
@@ -49,11 +52,14 @@ def latest_checkpoint(folder):
     return max(folder.glob("*.pt"), key=lambda path: int(path.stem))
 
 
-def run_dir(settings):
-    return settings.embeddings.resolve().parent / "llava" / settings.language_model.split("/")[-1] / settings.run_name
+def run_dir(settings, layer):
+    if settings.run_family is None:
+        settings.run_family = settings.language_model.split("/")[-1]
+    encoder_run = settings.embeddings.resolve().parent.parent
+    return encoder_run / "llava" / settings.run_family / layer / settings.run_name
 
 
-def train(settings, model, optimizer, collator, train_dataset, val_dataset, save):
+def train(settings, directory, model, optimizer, collator, train_dataset, val_dataset, save):
     """Train the parameters ``optimizer`` holds, on a learning rate that rises over the warmup and then
     falls along a cosine, and save checkpoints with ``save(update)``.
     """
@@ -103,8 +109,8 @@ def train(settings, model, optimizer, collator, train_dataset, val_dataset, save
         model.train()
 
     print("training %d updates of %d plans each" % (total_updates, settings.batch_size))
-    directory = run_dir(settings)
     directory.mkdir(parents=True, exist_ok=True)
+    (directory / "metadata.json").write_text(json.dumps(vars(settings), indent=2, default=str))
     with wandb.init(project=WANDB_PROJECT, name=settings.run_name, config=vars(settings), dir=directory) as run:
         update = 0
         validate(run, update)

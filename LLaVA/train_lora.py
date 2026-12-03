@@ -5,13 +5,13 @@ multi-turn conversations of the questions set, while the language model's own we
 The plans are read as the layer types whose projectors it is given, any of the patches, nodes and
 relationships; the relationships only beside the nodes, as their projector was trained. Every projector
 starts from the last one saved in its folder, and all must speak to the same language model. What it
-trains is kept in the run's ``lora-<dataset>`` folder, where ``<update>/`` holds at every validated
-update the adapters as peft saves them and ``projector.pt``, the projector of each layer type with the
-language model they speak to.
+trains is kept in its run's folder, ``<encoder run>/llava/<run family>/lora/<run name>``, where
+``<update>/`` holds at every validated update the adapters as peft saves them and ``projector.pt``, the
+projector of each layer type with the language model they speak to.
 
-    uv run train_lora.py --embeddings ../results/runs/<encoder run>/embeddings-d2g-<corpus>-<size>-<run>-<step> \
-        --patch-projector ../results/runs/<encoder run>/llava/<language model>/<run name>/patches-<dataset> \
-        --node-projector ../results/runs/<encoder run>/llava/<language model>/<run name>/nodes-<dataset>
+    uv run train_lora.py --embeddings ../results/runs/<encoder run>/embeddings/<embeddings> \
+        --patch-projector ../results/runs/<encoder run>/llava/<run family>/patches/<run name> \
+        --node-projector ../results/runs/<encoder run>/llava/<run family>/nodes/<run name>
 """
 
 from pathlib import Path
@@ -84,7 +84,8 @@ def main():
         weight_decay=0.0,
     )
 
-    lora_dir = train.run_dir(settings) / ("lora-" + DATASET_QA.split("/")[-1])
+    settings.dataset = DATASET_QA
+    lora_dir = train.run_dir(settings, "lora")
 
     def save(update):
         checkpoint_dir = lora_dir / str(update)
@@ -93,7 +94,7 @@ def main():
         torch.save({"language_model": settings.language_model, "projectors": projectors}, checkpoint_dir / "projector.pt")
 
     language_model.print_trainable_parameters()
-    train.train(settings, model, optimizer, ConversationCollator(tokenizer), train_dataset, val_dataset, save)
+    train.train(settings, lora_dir, model, optimizer, ConversationCollator(tokenizer), train_dataset, val_dataset, save)
 
 
 if __name__ == "__main__":

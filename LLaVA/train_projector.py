@@ -4,14 +4,14 @@ whole plans, the nodes on what single nodes are, the relationships on which node
 A relationship's answer names its nodes, so the relationships are read beside the nodes, through a node
 projector trained before and kept as it is.
 
-The projector is kept in the run's ``<layer_type>-<dataset>`` folder, where ``<update>.pt`` holds its weights
-at every validated update, with the language model they speak to.
+The projector is kept in its run's folder, ``<encoder run>/llava/<run family>/<layer type>/<run name>``,
+where ``<update>.pt`` holds its weights at every validated update, with the language model they speak to.
 
-    uv run train_projector.py --embeddings ../results/runs/<encoder run>/embeddings-d2g-<corpus>-<size>-<run>-<step> \
+    uv run train_projector.py --embeddings ../results/runs/<encoder run>/embeddings/<embeddings> \
         --layer-type nodes --language-model Qwen/Qwen2.5-0.5B-Instruct
 
-    uv run train_projector.py --embeddings ../results/runs/<encoder run>/embeddings-d2g-<corpus>-<size>-<run>-<step> \
-        --layer-type relationships --node-projector ../results/runs/<encoder run>/llava/<language model>/<run name>/nodes-<dataset>
+    uv run train_projector.py --embeddings ../results/runs/<encoder run>/embeddings/<embeddings> \
+        --layer-type relationships --node-projector ../results/runs/<encoder run>/llava/<run family>/nodes/<run name>
 """
 
 from pathlib import Path
@@ -63,14 +63,14 @@ def main():
     projector = model.projectors[settings.layer_type]
     optimizer = torch.optim.AdamW(projector.parameters(), lr=settings.learning_rate, weight_decay=0.0)
 
-    projector_dir = train.run_dir(settings) / ("%s-%s" % (settings.layer_type, DATASETS_CAPTIONING[settings.layer_type].split("/")[-1]))
-    projector_dir.mkdir(parents=True, exist_ok=True)
+    settings.dataset = DATASETS_CAPTIONING[settings.layer_type]
+    projector_dir = train.run_dir(settings, settings.layer_type)
 
     def save(update):
         torch.save({"language_model": settings.language_model, "projector": projector.state_dict()}, projector_dir / ("%d.pt" % update))
 
     print("training a %s projector for %s" % (settings.layer_type, settings.language_model))
-    train.train(settings, model, optimizer, ConversationCollator(tokenizer), train_dataset, val_dataset, save)
+    train.train(settings, projector_dir, model, optimizer, ConversationCollator(tokenizer), train_dataset, val_dataset, save)
 
 
 if __name__ == "__main__":

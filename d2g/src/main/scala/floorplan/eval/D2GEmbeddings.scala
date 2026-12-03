@@ -20,21 +20,34 @@ import java.nio.file.Path
 
 import scala.language.implicitConversions
 
-/** Writes what the last checkpoint of the newest run makes of every plan, a folder per part: the
+/** Writes what the last checkpoint of the newest run makes of every plan into `embeddings/<name>` in
+  * [[Runs.outputDir]], a folder per part beside a `metadata.json` naming the model and the plans: the
   * encoders patch embeddings, the predicted records, and the prediction embedding each of their nodes
   * and relationships was written from. A part already written is passed over.
   */
-def embeddingsTranscriber(setup: D2GSetup, embeddingCorpus: FloorplanCorpus, size: String): Unit =
+def embeddingsTranscriber(setup: D2GSetup, embeddingCorpus: FloorplanCorpus, size: String, name: String): Unit =
   dimwit.initialize()
 
   val checkpoints = TensorTreeCheckpointer.latestIn(setup.checkpointRoot).getOrElse(sys.error(s"no training run in ${setup.checkpointRoot}"))
   println(s"reading ${checkpoints.rootPath}")
   val params = checkpoints.loadLatest[SavedParams].getOrElse(sys.error(s"no checkpoint in ${checkpoints.rootPath}")).params
   val transcriber = Transcriber(Axis[Node] -> setup.nodeSlots, Axis[Edge] -> setup.edgeSlots)
-  // Embeddings are saved to the parent of the checkpoint at `embeddings-d2g-<corpus>-<size>-<run>-<step>/<part>`.
-  val directory = Path.of(Runs.checkpointDir).toAbsolutePath.getParent
-    .resolve(s"embeddings-d2g-${embeddingCorpus.name}-$size-${Path.of(checkpoints.rootPath).getFileName}-${checkpoints.iterations.last}")
+  val directory = Files.createDirectories(Path.of(Runs.outputDir, "embeddings", name))
   println(s"writing to $directory")
+
+  val checkpoint = Path.of(checkpoints.rootPath, s"${checkpoints.iterations.last}.pkl").toAbsolutePath.toString.replace('\\', '/')
+  Files.writeString(
+    directory.resolve("metadata.json"),
+    s"""{
+       |  "model": "d2g",
+       |  "corpus": "${setup.corpus.name}",
+       |  "size": "$size",
+       |  "checkpoint": "$checkpoint",
+       |  "embeddingCorpus": "${embeddingCorpus.name}",
+       |  "repo": "${embeddingCorpus.repoId}"
+       |}
+       |""".stripMargin
+  )
 
   def numpy[T <: Tuple: Labels, V](tensor: Tensor[T, V]) = TensorTree[Tensor[T, V]].toNumpyTree(tensor)
 
