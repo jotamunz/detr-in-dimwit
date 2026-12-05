@@ -26,8 +26,8 @@ from model import LLaVA
 
 DATASETS_CAPTIONING = {
     "patches": "jotamunz/synthetic-floorplans-furnished-captioning",
-    "nodes": "jotamunz/synthetic-floorplans-node-captioning",
-    "relationships": "jotamunz/synthetic-floorplans-relationship-captioning",
+    "nodes": "jotamunz/synthetic-floorplans-furnished-node-captioning",
+    "relationships": "jotamunz/synthetic-floorplans-furnished-relationship-captioning",
 }
 
 

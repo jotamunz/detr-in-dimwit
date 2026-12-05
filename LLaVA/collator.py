@@ -2,8 +2,8 @@
 
 Human turns become the user's and gpt turns the assistant's. Where a turn says ``<image>`` stands one
 placeholder token per patch, and where it says ``<record>`` one line per node and then per relationship,
-its name and a placeholder token, ``E0: <|vision_pad|>`` or ``R0: <|video_pad|>``, so that a question
-about ``E19`` finds its node. The placeholders are overwritten with the projected elements. With no system
+its name and a placeholder token, ``N0: <|vision_pad|>`` or ``R0: <|video_pad|>``, so that a question
+about ``N19`` finds its node. The placeholders are overwritten with the projected elements. With no system
 turn, Qwen's template adds its default one. Only the assistant's answers and the ends of its turns are
 learned.
 """
@@ -13,7 +13,7 @@ import torch
 
 PLACEHOLDERS = {"patches": "<|image_pad|>", "nodes": "<|vision_pad|>", "relationships": "<|video_pad|>"}
 """For each layer type, the Qwen vocabulary token that marks one of its elements"""
-ENTITY_NAMES = {"nodes": "E", "relationships": "R"}
+ENTITY_NAMES = {"nodes": "N", "relationships": "R"}
 """How the conversations refer to a node or relationship"""
 IGNORED = -100
 """The label the language model's loss passes over"""

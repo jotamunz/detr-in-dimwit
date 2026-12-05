@@ -3,7 +3,7 @@
 #SBATCH --partition=gpu_top
 #SBATCH --account=cai_cv
 #SBATCH --gres=gpu:1
-#SBATCH --exclude=irvine
+#SBATCH --exclude=irvine,sacramento
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=48G
 #SBATCH --time=10:00:00
