@@ -25,7 +25,7 @@ from collator import PLACEHOLDERS, ConversationCollator
 from dataset import PlanConversations
 from model import LLaVA
 
-DATASET_QA = "jotamunz/synthetic-floorplans-qa"
+DATASET_QA = "jotamunz/synthetic-floorplans-furnished-qa"
 ADAPTED = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 
 

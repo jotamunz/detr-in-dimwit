@@ -3,20 +3,22 @@
 #SBATCH --partition=gpu_top
 #SBATCH --account=cai_cv
 #SBATCH --gres=gpu:1
-#SBATCH --exclude=irvine,sacramento
+#SBATCH --exclude=irvine,sacramento,fresko
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=48G
-#SBATCH --time=10:00:00
+#SBATCH --time=18:00:00
 #SBATCH --output=/cluster/home/%u/.logs/slurm/%j/%x_%j.out
 #SBATCH --error=/cluster/home/%u/.logs/slurm/%j/%x_%j.err
 #
-# Trains the LoRA adapters on the language model with the patch and node projectors for two epochs on the embeddings of the frozen d2g encoder.
-# Arguments after the script go on to train_lora.py:
+# Trains the LoRA adapters on the language model with the projectors of runs/llava-projector.sh for the
+# layer types it is given first, for two epochs on the embeddings of the frozen d2g model. The run is
+# named after those layer types. The arguments after them go on to train_lora.py:
 #
-#   sbatch runs/llava-lora.sh
-#   sbatch runs/llava-lora.sh --rank 128 --alpha 256
+#   sbatch runs/llava-lora.sh patches
+#   sbatch runs/llava-lora.sh patches nodes
+#   sbatch runs/llava-lora.sh patches nodes relationships --rank 128 --alpha 256
 #
-# irvine's GPUs are AMD, which this PyTorch build does not run on
+# irvine's GPUs are AMD; every other GPU in gpu_top runs this PyTorch build.
 # The venv lives on the node's persistent scratch, built by the first job that lands there.
 
 set -euo pipefail
@@ -26,10 +28,28 @@ export UV_CACHE_DIR=/raid/persistent_scratch/$USER/uv-cache
 
 cd LLaVA
 uv sync
+ENCODER_RUN=../results/runs/furnished-d2g-walls-first-by-kind-frozen-seed0-200k
+RUN_FAMILY=Qwen2.5-0.5B-Instruct
+PROJECTORS=$ENCODER_RUN/llava/$RUN_FAMILY
+
+RUN_NAME=furnished-lora
+PROJECTOR_FLAGS=()
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    patches) PROJECTOR_FLAGS+=(--patch-projector $PROJECTORS/patches/furnished-patches-projector) ;;
+    nodes) PROJECTOR_FLAGS+=(--node-projector $PROJECTORS/nodes/furnished-nodes-projector) ;;
+    relationships) PROJECTOR_FLAGS+=(--relationship-projector $PROJECTORS/relationships/furnished-relationships-projector) ;;
+    *) break ;;
+  esac
+  RUN_NAME=$RUN_NAME-$1
+  shift
+done
+
 uv run train_lora.py \
-  --embeddings ../results/runs/floorplans-d2g-walls-first-by-kind-frozen-seed0-200k/embeddings-d2g-synthetic-floorplans-s-deep-20261031_112046-200000 \
-  --patch-projector ../results/runs/floorplans-d2g-walls-first-by-kind-frozen-seed0-200k/llava/Qwen2.5-0.5B-Instruct/20261118_171735/patches-synthetic-floorplans-captioning \
-  --node-projector ../results/runs/floorplans-d2g-walls-first-by-kind-frozen-seed0-200k/llava/Qwen2.5-0.5B-Instruct/20261123_180259/nodes-synthetic-floorplans-node-captioning \
+  --embeddings $ENCODER_RUN/embeddings/llava-furnished \
+  --run-family $RUN_FAMILY \
+  --run-name $RUN_NAME \
+  "${PROJECTOR_FLAGS[@]}" \
+  --micro-batch-size 4 \
   --epochs 2 \
-  --micro-batch-size 8 \
   "$@"
