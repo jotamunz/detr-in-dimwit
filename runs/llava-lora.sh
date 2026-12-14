@@ -18,6 +18,11 @@
 #   sbatch runs/llava-lora.sh patches nodes
 #   sbatch runs/llava-lora.sh patches nodes relationships --rank 128 --alpha 256
 #
+# On sanjose's H100 the patches alone took about 7 hours, with the nodes 9 and with the relationships 16;
+# --time before the script overrides the limit:
+#
+#   sbatch --time=10:00:00 runs/llava-lora.sh patches
+#
 # irvine's GPUs are AMD; every other GPU in gpu_top runs this PyTorch build.
 # The venv lives on the node's persistent scratch, built by the first job that lands there.
 
@@ -32,7 +37,7 @@ ENCODER_RUN=../results/runs/furnished-d2g-walls-first-by-kind-frozen-seed0-200k
 RUN_FAMILY=Qwen2.5-0.5B-Instruct
 PROJECTORS=$ENCODER_RUN/llava/$RUN_FAMILY
 
-RUN_NAME=furnished-lora
+RUN_NAME=furnished-generalization-lora
 PROJECTOR_FLAGS=()
 while [[ $# -gt 0 ]]; do
   case $1 in
