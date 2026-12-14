@@ -37,7 +37,7 @@ ENCODER_RUN=../results/runs/furnished-d2g-walls-first-by-kind-frozen-seed0-200k
 RUN_FAMILY=Qwen2.5-0.5B-Instruct
 PROJECTORS=$ENCODER_RUN/llava/$RUN_FAMILY
 
-RUN_NAME=furnished-generalization-lora
+RUN_NAME=furnished-lora
 PROJECTOR_FLAGS=()
 while [[ $# -gt 0 ]]; do
   case $1 in

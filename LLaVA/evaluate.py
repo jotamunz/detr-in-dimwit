@@ -1,18 +1,18 @@
-"""Prints the answers a trained model writes about the first plans of a split, beside the dataset's own.
-Every answer is written from the conversation up to it as the dataset has it, its earlier answers
-included, never from what the model wrote before.
+"""Writes the answers a model trained by ``train_lora.py`` gives to the questions of a split, for
+``score.py`` to score. Every answer is written from the conversation up to it as the dataset has it, its
+earlier answers included, never from what the model wrote before.
 
-The checkpoints are those of either stage, and the last one saved is read: from ``patches-<dataset>``
-the ``<update>.pt`` of the most updates, asked about the captioning set; from ``lora-<dataset>`` the
-``<update>/`` of the most updates, its adapters merged into the language model, asked about the
-questions set.
+The run's last update is read, its adapters merged into the language model, and the plans are read as the
+layer types it has projectors for, from the embeddings it was trained on. The answers go to
+``<run>/evaluation/<split>-<update>/predictions.jsonl``, a line per question with its ``id``, the plan's
+seed and the question's number as in ``5000123-07``, and the ``prediction``.
 
-    uv run evaluate.py --checkpoints ../results/runs/<encoder run>/llava/<language model>/<run name>/lora-<dataset> \
-        --embeddings ../results/runs/<encoder run>/embeddings-d2g-<corpus>-<size>-<run>-<step>
+    uv run evaluate.py ../results/runs/<encoder run>/llava/<run family>/lora/<run name>
 """
 
 import argparse
-from dataclasses import dataclass
+import json
+from itertools import batched
 from pathlib import Path
 
 import numpy as np
@@ -21,51 +21,37 @@ from peft import PeftModel
 from transformers import AutoModelForCausalLM, AutoTokenizer, GenerationConfig
 
 from collator import PLACEHOLDERS, format_conversation
-from dataset import PlanConversation, PlanConversations
+from dataset import PlanConversations
 from model import LLaVA
 from train_lora import DATASET_QA
-from train_projector import DATASETS_CAPTIONING
 
 MAX_NEW_TOKENS = 80
 """Safety cutoff for generated text"""
 
 
-@dataclass
-class Turn:
-    """Each assistant turn in a plan's conversation"""
-    plan: PlanConversation
-    """The plan in question"""
-    question: str
-    """The dataset's question"""
-    prompt: str
-    """The conversation up to the answer, in the chat template"""
-    reference: str
-    """The dataset's answer"""
-
-
 def main():
     arguments = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    arguments.add_argument("--checkpoints", type=Path, required=True, help="the patches-<dataset> or lora-<dataset> folder of a training run")
-    #TODO: Get embeddings automatically from the checkpoints
-    arguments.add_argument("--embeddings", type=Path, required=True, help="the folder containing the pregenerated embeddings")
+    arguments.add_argument("run", type=Path, help="the folder of a train_lora.py run")
     arguments.add_argument("--split", default="test")
-    arguments.add_argument("--plans", type=int, default=10, help="how many plans")
+    arguments.add_argument("--plans", type=int, help="how many plans, by default all of the split")
     arguments.add_argument("--batch-size", type=int, default=32, help="answers written together")
     settings = arguments.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    adapted = settings.checkpoints.name.startswith("lora-")
-    latest = max(settings.checkpoints.iterdir(), key=lambda path: int(path.stem))
-    checkpoint = torch.load(latest / "projector.pt" if adapted else latest, map_location="cpu")
-    print("reading %s, trained for %s" % (latest, checkpoint["language_model"]))
+    latest = max((path for path in settings.run.iterdir() if path.name.isdigit()), key=lambda path: int(path.name))
+    checkpoint = torch.load(latest / "projector.pt", map_location="cpu")
+    layer_types = list(checkpoint["projectors"])
+    embeddings = Path(json.loads((settings.run / "metadata.json").read_text())["embeddings"])
+    print("reading %s, trained for %s on the %s" % (latest, checkpoint["language_model"], ", ".join(layer_types)))
 
     tokenizer = AutoTokenizer.from_pretrained(checkpoint["language_model"])
-    language_model = AutoModelForCausalLM.from_pretrained(checkpoint["language_model"], dtype=torch.bfloat16)
-    if adapted:
-        language_model = PeftModel.from_pretrained(language_model, latest).merge_and_unload()
-    dataset = PlanConversations(settings.split, settings.embeddings, DATASET_QA if adapted else DATASETS_CAPTIONING["patches"], ["patches"])
-    model = LLaVA(language_model, {"patches": tokenizer.convert_tokens_to_ids(PLACEHOLDERS["patches"])}, element_embedding=dataset[0].elements["patches"].shape[-1])
-    model.projectors["patches"].load_state_dict(checkpoint["projector"])
+    pretrained = AutoModelForCausalLM.from_pretrained(checkpoint["language_model"], dtype=torch.bfloat16)
+    language_model = PeftModel.from_pretrained(pretrained, latest).merge_and_unload()
+    dataset = PlanConversations(settings.split, embeddings, DATASET_QA, layer_types)
+    placeholders = {layer_type: tokenizer.convert_tokens_to_ids(PLACEHOLDERS[layer_type]) for layer_type in layer_types}
+    model = LLaVA(language_model, placeholders, element_embedding=dataset[0].elements[layer_types[0]].shape[-1])
+    for layer_type, projector in checkpoint["projectors"].items():
+        model.projectors[layer_type].load_state_dict(projector)
     model.to(device).eval()
 
     # Plain greedy decoding, in place of the sampling and repetition penalty the model ships with.
@@ -76,23 +62,26 @@ def main():
         pad_token_id=tokenizer.pad_token_id,
     )
 
-    turns = []
-    for plan in (dataset[index] for index in range(min(settings.plans, len(dataset)))):
-        messages = format_conversation(plan)
-        for index, message in enumerate(messages):
-            if message["role"] == "assistant":
-                prompt = tokenizer.apply_chat_template(messages[:index], tokenize=False, add_generation_prompt=True)
-                turns.append(Turn(plan, plan.conversation[index - 1]["value"], prompt, message["content"]))
+    def questions():
+        """Every question of the plans: its plan, its id and the conversation up to its answer."""
+        plans = len(dataset) if settings.plans is None else min(settings.plans, len(dataset))
+        for plan in (dataset[index] for index in range(plans)):
+            messages = format_conversation(plan)
+            for number, answer in enumerate(range(1, len(messages), 2)):
+                prompt = tokenizer.apply_chat_template(messages[:answer], tokenize=False, add_generation_prompt=True)
+                yield plan, "%d-%02d" % (plan.seed, number), prompt
 
-    for start in range(0, len(turns), settings.batch_size):
-        batch = turns[start:start + settings.batch_size]
-        prompts = tokenizer([turn.prompt for turn in batch], padding=True, padding_side="left", add_special_tokens=False, return_tensors="pt")
-        elements = {"patches": torch.from_numpy(np.concatenate([turn.plan.elements["patches"] for turn in batch])).to(device)}
-        written = model.generate(prompts["input_ids"].to(device), prompts["attention_mask"].to(device), elements, greedy)
-        for turn, answer in zip(batch, tokenizer.batch_decode(written, skip_special_tokens=True)):
-            print("\nplan %d | %s" % (turn.plan.seed, turn.question.replace("\n", " ")))
-            print("  reference: %s" % turn.reference)
-            print("  answered:   %s" % answer.strip())
+    evaluation = settings.run / "evaluation" / ("%s-%s" % (settings.split, latest.name))
+    evaluation.mkdir(parents=True, exist_ok=True)
+    with open(evaluation / "predictions.jsonl", "w") as predictions:
+        for batch in batched(questions(), settings.batch_size):
+            plans, ids, prompts = zip(*batch)
+            tokens = tokenizer(list(prompts), padding=True, padding_side="left", add_special_tokens=False, return_tensors="pt")
+            elements = {layer_type: torch.from_numpy(np.concatenate([plan.elements[layer_type] for plan in plans])).to(device) for layer_type in layer_types}
+            written = model.generate(tokens["input_ids"].to(device), tokens["attention_mask"].to(device), elements, greedy)
+            for question_id, prediction in zip(ids, tokenizer.batch_decode(written, skip_special_tokens=True)):
+                predictions.write(json.dumps({"id": question_id, "prediction": prediction.strip()}) + "\n")
+    print("predictions written to %s" % (evaluation / "predictions.jsonl"))
 
 
 if __name__ == "__main__":
