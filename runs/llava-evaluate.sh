@@ -30,7 +30,7 @@ uv sync
 ENCODER_RUN=../results/runs/furnished-d2g-walls-first-by-kind-frozen-seed0-200k
 RUN_FAMILY=Qwen2.5-0.5B-Instruct
 
-RUN_NAME=furnished-lora
+RUN_NAME=furnished-generalization-lora
 while [[ $# -gt 0 ]]; do
   case $1 in
     patches|nodes|relationships) RUN_NAME=$RUN_NAME-$1 ;;
