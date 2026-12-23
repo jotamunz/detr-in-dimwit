@@ -59,6 +59,7 @@ def main():
     greedy = GenerationConfig(
         max_new_tokens=MAX_NEW_TOKENS,
         do_sample=False,
+        repetition_penalty=1.0,
         eos_token_id=language_model.generation_config.eos_token_id,
         pad_token_id=tokenizer.pad_token_id,
     )
