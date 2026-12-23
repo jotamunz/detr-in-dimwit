@@ -37,12 +37,12 @@ ENCODER_RUN=../results/runs/furnished-d2g-walls-first-by-kind-frozen-seed0-200k
 RUN_FAMILY=Qwen2.5-0.5B-Instruct
 PROJECTORS=$ENCODER_RUN/llava/$RUN_FAMILY
 
-RUN_NAME=furnished-generalization-lora
+RUN_NAME=furnished-pooled-lora
 PROJECTOR_FLAGS=()
 while [[ $# -gt 0 ]]; do
   case $1 in
     patches) PROJECTOR_FLAGS+=(--patch-projector $PROJECTORS/patches/furnished-patches-projector) ;;
-    nodes) PROJECTOR_FLAGS+=(--node-projector $PROJECTORS/nodes/furnished-nodes-projector) ;;
+    nodes) PROJECTOR_FLAGS+=(--node-projector $PROJECTORS/nodes/furnished-pooled-nodes-projector) ;;
     relationships) PROJECTOR_FLAGS+=(--relationship-projector $PROJECTORS/relationships/furnished-relationships-projector) ;;
     *) break ;;
   esac
@@ -51,7 +51,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 uv run train_lora.py \
-  --embeddings $ENCODER_RUN/embeddings/llava-furnished \
+  --embeddings $ENCODER_RUN/embeddings/llava-furnished-pooled \
   --run-family $RUN_FAMILY \
   --run-name $RUN_NAME \
   "${PROJECTOR_FLAGS[@]}" \
