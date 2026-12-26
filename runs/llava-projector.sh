@@ -10,8 +10,8 @@
 #SBATCH --output=/cluster/home/%u/.logs/slurm/%j/%x_%j.out
 #SBATCH --error=/cluster/home/%u/.logs/slurm/%j/%x_%j.err
 #
-# Trains the node projector for two epochs on the nodes LLaVA/pool_nodes.py pooled from the patches of
-# the frozen d2g model. Arguments after the script go on to train_projector.py:
+# Trains the patch projector for two epochs on the patches LLaVA/embed_siglip.py read with the frozen
+# SigLIP encoder. Arguments after the script go on to train_projector.py:
 #
 #   sbatch runs/llava-projector.sh
 #   sbatch runs/llava-projector.sh --learning-rate 3e-4
@@ -30,10 +30,10 @@ ENCODER_RUN=../results/runs/furnished-d2g-walls-first-by-kind-frozen-seed0-200k
 RUN_FAMILY=Qwen2.5-0.5B-Instruct
 
 uv run train_projector.py \
-  --embeddings $ENCODER_RUN/embeddings/llava-furnished-pooled \
+  --embeddings $ENCODER_RUN/embeddings/llava-furnished-siglip \
   --run-family $RUN_FAMILY \
-  --run-name furnished-pooled-nodes-projector \
-  --layer-type nodes \
-  --micro-batch-size 16 \
+  --run-name furnished-siglip-patches-projector \
+  --layer-type patches \
+  --micro-batch-size 32 \
   --epochs 2 \
   "$@"
